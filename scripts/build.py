@@ -13,7 +13,7 @@ Regras:
 """
 import csv, io, json, os, sys, time, datetime as dt, urllib.request, urllib.error
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-import devedores, bonds
+import devedores, bonds, finra
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUT = os.path.join(ROOT, "data")
@@ -395,12 +395,20 @@ def main():
     except Exception as e:  # noqa
         log(f"  TradingView indisponível: {e}")
         bond_rows = []
-    if not bond_rows:  # mantém os bonds da rodada anterior em vez de esvaziar a aba
+    if not bond_rows:  # TradingView fora: usa o universo da rodada anterior e atualiza os preços pelo FINRA
         try:
             bond_rows = json.load(open(os.path.join(OUT, "latest.json"))).get("bonds", [])
-            log(f"  mantendo {len(bond_rows)} bonds da rodada anterior")
+            log(f"  TradingView sem dados; universo de {len(bond_rows)} bonds da rodada anterior")
         except Exception:  # noqa
             pass
+    if bond_rows:
+        n = finra.refresh(bond_rows, log)
+        if n:
+            curve, ust_date = bonds.treasury_curve()
+            bonds.recalc(bond_rows, curve)
+            meta["treasury_data"] = ust_date
+            meta["bonds_em"] = meta.get("gerado_em")
+    meta["bonds_px_ate"] = max((r.get("pxd") or "" for r in bond_rows), default=None) or None
     payload = {"meta": meta, "rows": rows, "bonds": bond_rows}
     with open(os.path.join(OUT, "latest.json"), "w") as f:
         json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))

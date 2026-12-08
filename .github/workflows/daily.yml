@@ -24,6 +24,9 @@ jobs:
           python-version: "3.12"
       - name: Monta latest.json
         run: python scripts/build.py
+        env:
+          FINRA_API_KEY: ${{ secrets.FINRA_API_KEY }}
+          FINRA_API_SECRET: ${{ secrets.FINRA_API_SECRET }}
       - name: Commit
         run: |
           git config user.name "github-actions[bot]"

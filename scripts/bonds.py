@@ -261,7 +261,28 @@ def load(terms_path=None):
             "perp": perp,
             "ccy": d.get("coupon_currency") or d.get("currency_id") or None,
             "venue": venue, "sym": sym,
+            "pxd": dt.date.today().isoformat(), "fonte_px": "TradingView",
         })
     print(f"  TradingView: {len(rows)} bonds no filtro", flush=True)
     load.ust_date = ust_date
+    return rows
+
+
+def _ust_spread(ytw, venc, curve):
+    if ytw is None or not venc or not curve:
+        return None, None
+    yrs = (dt.date.fromisoformat(venc) - dt.date.today()).days / 365.25
+    t = min(curve, key=lambda k: abs(k - yrs))
+    lbl, ust = curve[t]
+    return round((ytw - ust) * 100), lbl
+
+
+def recalc(rows, curve):
+    """Recalcula YTW (bullet) e spread das linhas com preço do FINRA, que não traz yield."""
+    for r in rows:
+        if r.get("fonte_px") != "FINRA" or r.get("perp") or not r.get("venc"):
+            continue
+        y = _ytm_bullet(r.get("px"), r.get("cpn"), dt.date.fromisoformat(r["venc"]))
+        r["ytw"], r["calc"] = (round(y, 3), True) if y is not None else (None, False)
+        r["spr"], r["ust"] = _ust_spread(r["ytw"], r["venc"], curve)
     return rows
